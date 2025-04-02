@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		C31620242D9DBBE800D838F2 /* AlertToast in Frameworks */ = {isa = PBXBuildFile; productRef = C31620232D9DBBE800D838F2 /* AlertToast */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		C31620022D9DAAA500D838F2 /* GasLogger.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GasLogger.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +27,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C31620242D9DBBE800D838F2 /* AlertToast in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +70,7 @@
 			);
 			name = GasLogger;
 			packageProductDependencies = (
+				C31620232D9DBBE800D838F2 /* AlertToast */,
 			);
 			productName = GasLogger;
 			productReference = C31620022D9DAAA500D838F2 /* GasLogger.app */;
@@ -94,6 +100,9 @@
 			);
 			mainGroup = C3161FF92D9DAAA500D838F2;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				C31620222D9DBBE800D838F2 /* XCRemoteSwiftPackageReference "AlertToast" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C31620032D9DAAA500D838F2 /* Products */;
 			projectDirPath = "";
@@ -324,6 +333,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C31620222D9DBBE800D838F2 /* XCRemoteSwiftPackageReference "AlertToast" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/elai950/AlertToast.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.3.9;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C31620232D9DBBE800D838F2 /* AlertToast */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C31620222D9DBBE800D838F2 /* XCRemoteSwiftPackageReference "AlertToast" */;
+			productName = AlertToast;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = C3161FFA2D9DAAA500D838F2 /* Project object */;
 }
