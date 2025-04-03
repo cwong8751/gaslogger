@@ -12,7 +12,9 @@ import SwiftData
 struct GasLoggerApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
-            Item.self,
+            Vehicle.self,
+            Maintenance.self,
+            FillUp.self
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
@@ -28,9 +30,5 @@ struct GasLoggerApp: App {
             ContentView()
         }
         .modelContainer(sharedModelContainer)
-        // add model containers for swift data
-        .modelContainer(for: Vehicle.self)
-        .modelContainer(for: Maintenance.self)
-        .modelContainer(for: FillUp.self)
     }
 }

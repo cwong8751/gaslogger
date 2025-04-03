@@ -27,10 +27,27 @@ struct ProfileView: View {
     // define toast vars
     @State private var showAlert: Bool = false
     @State private var alertMessage: String = ""
+    
+    // define api vars
+    @State private var sheetsDBApi: String = ""
+    @State private var sheetsDBStatus: Bool = false
 
     var body: some View {
         NavigationStack {
             Form {
+                
+                Section (header: Text("Cloud Storage")){
+                    Text("Connected: \(sheetsDBStatus)")
+                        .foregroundColor(sheetsDBStatus ? Color.green : Color.yellow)
+                        .fontWeight(.bold)
+
+                    TextField("SheetsDB API: ", text: $sheetsDBApi)
+                    
+                    Button("Connect") {
+                        
+                    }
+                }
+                
                 Section(header: Text("Vehicle Info")) {
                     TextField("Vehicle Name", text: $vehicleName)
                     TextField("Make", text: $make)
@@ -69,6 +86,7 @@ struct ProfileView: View {
                             existing.vehicleColor = color
                             existing.vehicleDisplacement = displacementDouble
                             showAlert = true
+                            print("vehicle chnages saved")
                             alertMessage = "Changes saved"
                         } else {
                             // we create a new vehicle
@@ -85,6 +103,7 @@ struct ProfileView: View {
                             context.insert(newVehicle)
                             vehicle = newVehicle
                             showAlert = true
+                            print("new vehicle is added")
                             alertMessage = "Changes saved"
                         }
 
@@ -109,9 +128,9 @@ struct ProfileView: View {
                     .foregroundColor(.orange)
                 }
             }
-            .navigationTitle("Vehicle Profile")
-            .navigationBarTitleDisplayMode(.inline)
             .onAppear {
+                print("vehicles: ", vehicle)
+                // load an existing vehicle
                 if let v = vehicles.first {
                     vehicle = v
                     vehicleName = v.vehicleName

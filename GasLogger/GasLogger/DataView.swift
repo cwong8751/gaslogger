@@ -8,7 +8,7 @@ import SwiftUI
 
 struct DataView: View {
     @State private var searchText = ""
-    @State private var showMaintenance = true
+    @State private var showMaintenance = false
     
     // TODO: Replace with real data
     let maintenanceItems = ["Oil Change", "Tire Rotation", "Brake Check"]
@@ -28,7 +28,7 @@ struct DataView: View {
             ZStack(alignment: .bottom) {
                 VStack {
                     Picker("Mode", selection: $showMaintenance) {
-                        Text("Maintenance").tag(true)
+//                        Text("Maintenance").tag(true)
                         Text("Fuel").tag(false)
                     }
                     .pickerStyle(SegmentedPickerStyle())
@@ -71,7 +71,7 @@ struct DataView: View {
                             print("Add fuel tapped!")
                         }) {
                             HStack {
-                                Text("Add a fuel up")
+                                Text("Add a fill up")
                                     .fontWeight(.light)
                                     .font(.largeTitle)
                                     .foregroundColor(.primary)
