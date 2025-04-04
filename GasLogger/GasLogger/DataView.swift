@@ -7,95 +7,90 @@
 import SwiftUI
 
 struct DataView: View {
-    @State private var searchText = ""
-    @State private var showMaintenance = false
-    
-    // TODO: Replace with real data
-    let maintenanceItems = ["Oil Change", "Tire Rotation", "Brake Check"]
-    let fuelItems = ["Gas Station A", "Gas Station B", "Gas Station C"]
-    
-    var filteredItems: [String] {
-        let items = showMaintenance ? maintenanceItems : fuelItems
-        if searchText.isEmpty {
-            return items
-        } else {
-            return items.filter { $0.localizedCaseInsensitiveContains(searchText) }
-        }
-    }
+    @StateObject private var viewModel = FillUpViewModel()
+    @State private var launchAddFillUpPage = false
     
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
                 VStack {
-                    Picker("Mode", selection: $showMaintenance) {
-//                        Text("Maintenance").tag(true)
-                        Text("Fuel").tag(false)
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
-                    .padding(.horizontal)
-                    
-                    List(filteredItems, id: \.self) { item in
-                        Text(item)
-                    }
-                    .searchable(text: $searchText)
-                }
-                
-                VStack(spacing: 12) {
-                    if showMaintenance {
-                        Button(action: {
-                            print("Add maintenance tapped!")
-                        }) {
-                            HStack {
-                                Text("Add maintenance")
-                                    .fontWeight(.light)
-                                    .font(.largeTitle)
-                                    .foregroundColor(.primary)
-                                
-                                Spacer()
-                                
-                                Image(systemName: "wrench.and.screwdriver.fill")
-                                    .font(.title)
-                                    .foregroundColor(.primary)
-                            }
-                            .padding()
-                            .background(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .fill(Color.yellow)
-                                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-                            )
-                            .padding([.horizontal])
+                    if viewModel.fillUps.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "fuelpump.exclamationmark.fill")
+                                .foregroundColor(.red)
+                                .font(.largeTitle)
+                            Text("You have no fillups")
+                                .font(.title2)
                         }
-                        .buttonStyle(PlainButtonStyle())
+                        .frame(maxHeight: .infinity)
                     } else {
-                        Button(action: {
-                            print("Add fuel tapped!")
-                        }) {
-                            HStack {
-                                Text("Add a fill up")
-                                    .fontWeight(.light)
-                                    .font(.largeTitle)
-                                    .foregroundColor(.primary)
-                                
-                                Spacer()
-                                
-                                Image(systemName: "fuelpump.fill")
+                        List(Array(viewModel.fillUps.enumerated()), id: \.element.id) { index, item in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(item.fillUpGallonAmount, specifier: "%.2f") gal @ $\(item.fillUpPerGallonPrice, specifier: "%.2f")/gal")
+                                    .font(.title3)
+                                    .fontWeight(.semibold)
+
+                                Text("\(item.fillUpTotalPrice, specifier: "%.2f")$")
                                     .font(.title)
-                                    .foregroundColor(.primary)
+                                    .foregroundColor(.secondary)
+
+                                Text("\(item.fillUpMileage, specifier: "%.2f") miles")
+
+                                if index > 0 {
+                                    let previous = viewModel.fillUps[index - 1]
+                                    let milesDriven = item.fillUpMileage - previous.fillUpMileage
+                                    let mpg = milesDriven / item.fillUpGallonAmount
+                                    Text("\(mpg, specifier: "%.2f") MPG")
+                                        .font(.largeTitle)
+                                }
+                                else{
+                                    Text("First fill up")
+                                }
+
+                                Text("\(item.fillUpTime.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.caption)
                             }
-                            .padding()
-                            .background(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .fill(Color.green)
-                                    .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-                            )
-                            .padding([.horizontal])
+                            .padding(.vertical, 6)
                         }
-                        .buttonStyle(PlainButtonStyle())
                     }
                 }
-                .padding(.bottom, 10)
+                .frame(maxHeight: .infinity)
+                .onAppear {
+                    viewModel.fetchFillUps()
+                }
+                .ignoresSafeArea(.keyboard)
+                
+                // Bottom Button
+                Button(action: {
+                    launchAddFillUpPage = true
+                }) {
+                    HStack {
+                        Text("Add a fill up")
+                            .fontWeight(.light)
+                            .font(.largeTitle)
+                            .foregroundColor(.primary)
+                        
+                        Spacer()
+                        
+                        Image(systemName: "fuelpump.fill")
+                            .font(.title)
+                            .foregroundColor(.primary)
+                    }
+                    .padding()
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(Color.green)
+                            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                    )
+                    .padding([.horizontal, .bottom])
+                }
+                .buttonStyle(PlainButtonStyle())
             }
-            .ignoresSafeArea(.keyboard)
+            
+            // hidden navigation link to go to new page
+            NavigationLink(destination: AddFillUpView(), isActive: $launchAddFillUpPage) {
+                EmptyView()
+            }
         }
     }
 }

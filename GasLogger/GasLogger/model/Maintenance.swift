@@ -8,8 +8,8 @@
 import Foundation
 import SwiftData
 
-@Model
-class Maintenance{
+
+class Maintenance: Codable{
     var maintenanceDuration: String
     var maintenanceItem: String
     var maintenancePrice: Double

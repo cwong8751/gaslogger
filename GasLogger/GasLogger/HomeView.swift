@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 
 struct HomeView: View {
     
@@ -26,7 +27,7 @@ struct HomeView: View {
                                 .fill(Color(.systemGray6))
                                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
                         )
-
+                        
                         // efficiency card
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Efficiency")
@@ -43,13 +44,29 @@ struct HomeView: View {
                                 .fill(Color(.systemGray6))
                                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
                         )
-
+                        
                         
                         // fuel use graph card
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Fuel use graph")
+                            Text("MPG in the last 3 weeks")
                                 .font(.title2)
                                 .fontWeight(.bold)
+                            
+                            Chart {
+                                BarMark(x: .value("Type", "Week 1"),
+                                        y: .value("MPG", 65))
+                                .foregroundStyle(.pink)
+                                
+                                BarMark(x: .value("Type", "Week 2"),
+                                        y: .value("MPG", 73))
+                                .foregroundStyle(.green)
+                                
+                                BarMark(x: .value("Type", "Week 3"),
+                                        y: .value("MPG", 70))
+                                .foregroundStyle(.blue)
+                            }
+                            .aspectRatio(2, contentMode: .fit)
+                            .padding()
                         }
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -61,9 +78,25 @@ struct HomeView: View {
                         
                         // cost use graph
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Fuel cost graph")
+                            Text("Cost in the past 3 weeks")
                                 .font(.title2)
                                 .fontWeight(.bold)
+                            
+                            Chart {
+                                BarMark(x: .value("Type", "Week 1"),
+                                        y: .value("$", 20))
+                                .foregroundStyle(.yellow)
+                                
+                                BarMark(x: .value("Type", "Week 2"),
+                                        y: .value("$", 19))
+                                .foregroundStyle(.orange)
+                                
+                                BarMark(x: .value("Type", "Week 3"),
+                                        y: .value("$", 21))
+                                .foregroundStyle(.red)
+                            }
+                            .aspectRatio(3, contentMode: .fit)
+                            .padding()
                         }
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -74,22 +107,22 @@ struct HomeView: View {
                         )
                         
                         // maintenance card
-    //                    VStack(alignment: .leading, spacing: 8) {
-    //                        Text("Next Maintenance Item:")
-    //                            .font(.title2)
-    //                            .fontWeight(.bold)
-    //                        Text("Belt")
-    //                            .font(.largeTitle)
-    //                            .foregroundColor(.secondary)
-    //                    }
-    //                    .padding()
-    //                    .frame(maxWidth: .infinity, alignment: .leading)
-    //                    .background(
-    //                        RoundedRectangle(cornerRadius: 12)
-    //                            .fill(Color(.systemGray6))
-    //                            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-    //                    )
-
+                        //                    VStack(alignment: .leading, spacing: 8) {
+                        //                        Text("Next Maintenance Item:")
+                        //                            .font(.title2)
+                        //                            .fontWeight(.bold)
+                        //                        Text("Belt")
+                        //                            .font(.largeTitle)
+                        //                            .foregroundColor(.secondary)
+                        //                    }
+                        //                    .padding()
+                        //                    .frame(maxWidth: .infinity, alignment: .leading)
+                        //                    .background(
+                        //                        RoundedRectangle(cornerRadius: 12)
+                        //                            .fill(Color(.systemGray6))
+                        //                            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                        //                    )
+                        
                         Spacer(minLength: 100) // Add spacing at the bottom so content doesn't clash with button
                     }
                     .padding()
@@ -97,31 +130,31 @@ struct HomeView: View {
                 
                 VStack {
                     // maintenance button fixed button
-    //                Button(action: {
-    //                    print("Button tapped!")
-    //                }) {
-    //                    HStack {
-    //                        Text("Add maintenance")
-    //                            .fontWeight(.light)
-    //                            .font(.largeTitle)
-    //                            .foregroundColor(.primary)
-    //
-    //                        Spacer()
-    //
-    //                        Image(systemName: "wrench.and.screwdriver.fill")
-    //                            .font(.title)
-    //                            .foregroundColor(.primary)
-    //                    }
-    //                    .padding()
-    //                    .background(
-    //                        RoundedRectangle(cornerRadius: 12)
-    //                            .fill(Color.yellow)
-    //                            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-    //                    )
-    //                    .padding([.horizontal, .bottom])
-    //                }
-    //                .buttonStyle(PlainButtonStyle())
-
+                    //                Button(action: {
+                    //                    print("Button tapped!")
+                    //                }) {
+                    //                    HStack {
+                    //                        Text("Add maintenance")
+                    //                            .fontWeight(.light)
+                    //                            .font(.largeTitle)
+                    //                            .foregroundColor(.primary)
+                    //
+                    //                        Spacer()
+                    //
+                    //                        Image(systemName: "wrench.and.screwdriver.fill")
+                    //                            .font(.title)
+                    //                            .foregroundColor(.primary)
+                    //                    }
+                    //                    .padding()
+                    //                    .background(
+                    //                        RoundedRectangle(cornerRadius: 12)
+                    //                            .fill(Color.yellow)
+                    //                            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                    //                    )
+                    //                    .padding([.horizontal, .bottom])
+                    //                }
+                    //                .buttonStyle(PlainButtonStyle())
+                    
                     Button(action: {
                         launchAddFillUpPage = true
                     }) {
@@ -130,9 +163,9 @@ struct HomeView: View {
                                 .fontWeight(.light)
                                 .font(.largeTitle)
                                 .foregroundColor(.primary)
-
+                            
                             Spacer()
-
+                            
                             Image(systemName: "fuelpump.fill")
                                 .font(.title)
                                 .foregroundColor(.primary)
@@ -155,7 +188,7 @@ struct HomeView: View {
             }
             .ignoresSafeArea(.keyboard) // so keyboard won't push layout weirdly
         }
-        }
+    }
 }
 
 #Preview {

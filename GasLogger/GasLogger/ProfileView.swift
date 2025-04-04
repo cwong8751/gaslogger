@@ -11,8 +11,10 @@ import AlertToast
 struct ProfileView: View {
     @Environment(\.modelContext) private var context
     @Query private var vehicles: [Vehicle]  // Expecting 0 or 1
+    @Query private var db: [Database] // there's only 0 or 1 again
 
     @State private var vehicle: Vehicle? = nil
+    @State private var database: Database? = nil
 
     // define state vars
     @State private var vehicleName = ""
@@ -37,14 +39,32 @@ struct ProfileView: View {
             Form {
                 
                 Section (header: Text("Cloud Storage")){
-                    Text("Connected: \(sheetsDBStatus)")
-                        .foregroundColor(sheetsDBStatus ? Color.green : Color.yellow)
-                        .fontWeight(.bold)
+//                    Text("Connected: \(sheetsDBStatus)")
+//                        .foregroundColor(sheetsDBStatus ? Color.green : Color.yellow)
+//                        .fontWeight(.bold)
 
                     TextField("SheetsDB API: ", text: $sheetsDBApi)
                     
                     Button("Connect") {
+                        // stupid check first
+                        if(sheetsDBApi.isEmpty) {
+                            alertMessage = "Please fill in all fields"
+                            showAlert = true
+                        }
                         
+                        // put db url into swift data
+                        if let existing = database {
+                            existing.dbUrl = sheetsDBApi
+                            alertMessage = "SheetsDB Url saved"
+                            showAlert = true
+                        }
+                        else{
+                            let newDb = Database(dbUrl: sheetsDBApi)
+                            context.insert(newDb)
+                            database = newDb
+                            alertMessage = "SheetsDB Url saved"
+                            showAlert = true
+                        }
                     }
                 }
                 
@@ -130,6 +150,14 @@ struct ProfileView: View {
             }
             .onAppear {
                 print("vehicles: ", vehicle)
+                print("sheets db url: ", db)
+                
+                
+                // load db to textfields
+                if let d = db.first {
+                    sheetsDBApi = d.dbUrl
+                }
+                
                 // load an existing vehicle
                 if let v = vehicles.first {
                     vehicle = v
