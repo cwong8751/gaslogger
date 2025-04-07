@@ -5,6 +5,14 @@ struct HomeView: View {
     
     // state vars
     @State private var launchAddFillUpPage = false
+    @StateObject private var viewModel = FillUpViewModel()
+    
+    @State private var fuelLogText = "Loading..."
+    @State private var efficiencyText = "Loading..."
+    
+    // graph vars
+    @State private var costPrevDays: [Double] = []
+    @State private var milesPrevDays: [Double] = []
     
     var body: some View {
         NavigationStack{
@@ -16,7 +24,7 @@ struct HomeView: View {
                             Text("Fuel Log")
                                 .font(.title2)
                                 .fontWeight(.bold)
-                            Text("You logged 3 fuel-ups this week.")
+                            Text(fuelLogText)
                                 .font(.headline)
                                 .foregroundColor(.secondary)
                         }
@@ -33,7 +41,7 @@ struct HomeView: View {
                             Text("Efficiency")
                                 .font(.title2)
                                 .fontWeight(.bold)
-                            Text("72.5 mpg")
+                            Text(efficiencyText)
                                 .font(.largeTitle)
                                 .foregroundColor(.secondary)
                         }
@@ -48,25 +56,32 @@ struct HomeView: View {
                         
                         // fuel use graph card
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("MPG in the last 3 weeks")
+                            Text("Mileage in the last 3 fill-ups")
                                 .font(.title2)
                                 .fontWeight(.bold)
                             
-                            Chart {
-                                BarMark(x: .value("Type", "Week 1"),
-                                        y: .value("MPG", 65))
-                                .foregroundStyle(.pink)
-                                
-                                BarMark(x: .value("Type", "Week 2"),
-                                        y: .value("MPG", 73))
-                                .foregroundStyle(.green)
-                                
-                                BarMark(x: .value("Type", "Week 3"),
-                                        y: .value("MPG", 70))
-                                .foregroundStyle(.blue)
+                            // display a chart only when there is a chart to be displayed
+                            if($milesPrevDays.count > 0) {
+                                Chart {
+                                    BarMark(x: .value("Type", "Day 1"),
+                                            y: .value("mi", milesPrevDays[0]))
+                                    .foregroundStyle(.pink)
+                                    
+                                    BarMark(x: .value("Type", "Day 2"),
+                                            y: .value("mi", milesPrevDays[1]))
+                                    .foregroundStyle(.green)
+                                    
+                                    BarMark(x: .value("Type", "Day 3"),
+                                            y: .value("mi", milesPrevDays[2]))
+                                    .foregroundStyle(.blue)
+                                }
+                                .aspectRatio(3, contentMode: .fit)
+                                .padding()
                             }
-                            .aspectRatio(2, contentMode: .fit)
-                            .padding()
+                            else{
+                                Text("We don't have enough information to generate a graph")
+                                    .foregroundColor(.secondary)
+                            }
                         }
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -78,25 +93,31 @@ struct HomeView: View {
                         
                         // cost use graph
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Cost in the past 3 weeks")
+                            Text("Cost in the past 3 days")
                                 .font(.title2)
                                 .fontWeight(.bold)
                             
-                            Chart {
-                                BarMark(x: .value("Type", "Week 1"),
-                                        y: .value("$", 20))
-                                .foregroundStyle(.yellow)
-                                
-                                BarMark(x: .value("Type", "Week 2"),
-                                        y: .value("$", 19))
-                                .foregroundStyle(.orange)
-                                
-                                BarMark(x: .value("Type", "Week 3"),
-                                        y: .value("$", 21))
-                                .foregroundStyle(.red)
+                            if(costPrevDays.count > 0){
+                                Chart {
+                                    BarMark(x: .value("Type", "Day 1"),
+                                            y: .value("$", costPrevDays[0]))
+                                    .foregroundStyle(.yellow)
+                                    
+                                    BarMark(x: .value("Type", "Day 2"),
+                                            y: .value("$", costPrevDays[1]))
+                                    .foregroundStyle(.orange)
+                                    
+                                    BarMark(x: .value("Type", "Day 3"),
+                                            y: .value("$", costPrevDays[2]))
+                                    .foregroundStyle(.red)
+                                }
+                                .aspectRatio(3, contentMode: .fit)
+                                .padding()
                             }
-                            .aspectRatio(3, contentMode: .fit)
-                            .padding()
+                            else{
+                                Text("We don't have enough information to generate a graph")
+                                    .foregroundColor(.secondary)
+                            }
                         }
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,6 +208,33 @@ struct HomeView: View {
                 }
             }
             .ignoresSafeArea(.keyboard) // so keyboard won't push layout weirdly
+            .onAppear {
+                Task{
+                    // get fill up information to populate the two graphs and main screen info
+                    await viewModel.fetchFillUps()
+                    
+                    fuelLogText = "You logged " + String(viewModel.fillUps.count) + " fill-ups so far."
+                    
+                    // fill out the graph information, we need at least 3 fill-ups to generate the graph
+                    if(viewModel.fillUps.count >= 3){
+                        let curLen = viewModel.fillUps.count - 1
+                        
+                        milesPrevDays = [viewModel.fillUps[curLen].fillUpMileage, viewModel.fillUps[curLen - 1].fillUpMileage, viewModel.fillUps[curLen - 2].fillUpMileage]
+                        
+                        costPrevDays = [viewModel.fillUps[curLen].fillUpTotalPrice, viewModel.fillUps[curLen - 1].fillUpTotalPrice, viewModel.fillUps[curLen - 2].fillUpTotalPrice]
+                    }
+                    
+                    if(viewModel.fillUps.count > 1){
+                        viewModel.calcMpg()
+                        efficiencyText = String(format: "%.2f mpg", viewModel.avgMpg)
+                    }
+                    else{
+                        efficiencyText = String(format: "%.2f mpg", 0.0)
+                    }
+                    
+                    
+                }
+            }
         }
     }
 }

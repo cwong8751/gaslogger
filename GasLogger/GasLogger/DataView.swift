@@ -10,6 +10,16 @@ struct DataView: View {
     @StateObject private var viewModel = FillUpViewModel()
     @State private var launchAddFillUpPage = false
     
+    
+    // delete fill up responder
+    func deleteFillUp(at offsets: IndexSet) {
+        for index in offsets {
+            let fillUpToDelete = viewModel.fillUps[index]
+            print("deleting: \(fillUpToDelete)")
+            viewModel.deleteFillUp(fillUpId: fillUpToDelete.id)
+        }
+    }
+    
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
@@ -24,39 +34,43 @@ struct DataView: View {
                         }
                         .frame(maxHeight: .infinity)
                     } else {
-                        List(Array(viewModel.fillUps.enumerated()), id: \.element.id) { index, item in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("\(item.fillUpGallonAmount, specifier: "%.2f") gal @ $\(item.fillUpPerGallonPrice, specifier: "%.2f")/gal")
-                                    .font(.title3)
-                                    .fontWeight(.semibold)
+                        List {
+                            ForEach(Array(viewModel.fillUps.enumerated()), id: \.element.id) { index, item in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("\(item.fillUpGallonAmount, specifier: "%.2f") gal @ $\(item.fillUpPerGallonPrice, specifier: "%.2f")/gal")
+                                        .font(.title3)
+                                        .fontWeight(.semibold)
 
-                                Text("\(item.fillUpTotalPrice, specifier: "%.2f")$")
-                                    .font(.title)
-                                    .foregroundColor(.secondary)
+                                    Text("\(item.fillUpTotalPrice, specifier: "%.2f")$")
+                                        .font(.title)
+                                        .foregroundColor(.secondary)
 
-                                Text("\(item.fillUpMileage, specifier: "%.2f") miles")
+                                    Text("\(item.fillUpMileage, specifier: "%.2f") miles")
 
-                                if index > 0 {
-                                    let previous = viewModel.fillUps[index - 1]
-                                    let milesDriven = item.fillUpMileage - previous.fillUpMileage
-                                    let mpg = milesDriven / item.fillUpGallonAmount
-                                    Text("\(mpg, specifier: "%.2f") MPG")
-                                        .font(.largeTitle)
+                                    if index > 0 {
+                                        let previous = viewModel.fillUps[index - 1]
+                                        let milesDriven = item.fillUpMileage - previous.fillUpMileage
+                                        let mpg = milesDriven / item.fillUpGallonAmount
+                                        Text("\(mpg, specifier: "%.2f") MPG")
+                                            .font(.largeTitle)
+                                    } else {
+                                        Text("First fill up")
+                                    }
+
+                                    Text("\(item.fillUpTime.formatted(date: .abbreviated, time: .shortened))")
+                                        .font(.caption)
                                 }
-                                else{
-                                    Text("First fill up")
-                                }
-
-                                Text("\(item.fillUpTime.formatted(date: .abbreviated, time: .shortened))")
-                                    .font(.caption)
+                                .padding(.vertical, 6)
                             }
-                            .padding(.vertical, 6)
+                            .onDelete(perform: deleteFillUp)
                         }
                     }
                 }
                 .frame(maxHeight: .infinity)
                 .onAppear {
-                    viewModel.fetchFillUps()
+                    Task{
+                        await viewModel.fetchFillUps()
+                    }
                 }
                 .ignoresSafeArea(.keyboard)
                 

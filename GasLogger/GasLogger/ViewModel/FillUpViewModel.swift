@@ -8,30 +8,30 @@ import Foundation
 
 class FillUpViewModel: ObservableObject {
     @Published var fillUps: [FillUp] = []
+    @Published var avgMpg: Double = 0.0
     private let baseUrl = "https://sheetdb.io/api/v1/7cdz8ckcesiy5" //TODO: replace this with the swift data containing base url
     
 
     // MARK: - Fetch all fill ups
-    func fetchFillUps() {
+    func fetchFillUps() async {
         guard let url = URL(string: baseUrl) else { return }
-        
-        print ("fetching fillups")
 
-        URLSession.shared.dataTask(with: url) { data, _, error in
-            guard let data = data, error == nil else { return }
-            do {
-                let decoder = JSONDecoder()
-                decoder.dateDecodingStrategy = .iso8601 // use this to decode the time in sheets db
-                
-                let fillups = try decoder.decode([FillUp].self, from: data)
-                DispatchQueue.main.async {
-                    self.fillUps = fillups
-                    print("done fetching fillups, fillups length: \(fillups.count)")
-                }
-            } catch {
-                print("Decoding error: \(error)")
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+
+            let fillups = try decoder.decode([FillUp].self, from: data)
+
+            // Update on the main thread
+            await MainActor.run {
+                self.fillUps = fillups
+                print("done fetching fillups, fillups length: \(fillups.count)")
             }
-        }.resume()
+        } catch {
+            print("Error fetching fillups: \(error)")
+        }
     }
 
     // MARK: - Add a new fill up
@@ -73,9 +73,8 @@ class FillUpViewModel: ObservableObject {
     }
 
     // MARK: - Delete fill up
-    func deleteFillUp(fillUpId: Int) {
-        // SheetDB supports deleting by search
-        guard let url = URL(string: "\(baseUrl)/fillUpId/\(fillUpId)") else { return }
+    func deleteFillUp(fillUpId: UUID) {
+        guard let url = URL(string: "\(baseUrl)/swift_uuid/\(fillUpId.uuidString)") else { return }
 
         var request = URLRequest(url: url)
         request.httpMethod = "DELETE"
@@ -84,8 +83,9 @@ class FillUpViewModel: ObservableObject {
             if let error = error {
                 print("DELETE error: \(error)")
             } else {
-                DispatchQueue.main.async {
-                    self.fetchFillUps()
+                print("delete success")
+                Task{
+                    await self.fetchFillUps()
                 }
             }
         }.resume()
@@ -95,5 +95,26 @@ class FillUpViewModel: ObservableObject {
     //TODO: stub, finish this
     func urlCheck() -> Bool {
         return true
+    }
+    
+    // auto calculate mpg
+    func calcMpg() {
+        var tempAvg: Double = 0.0
+        var validFillUpsCount: Int = 0
+
+        for index in 1..<fillUps.count { // go from second element
+            let currentFillUp = fillUps[index]
+            let previousFillUp = fillUps[index - 1]
+
+            let milesDriven = currentFillUp.fillUpMileage - previousFillUp.fillUpMileage
+            let gallonsFilled = currentFillUp.fillUpGallonAmount
+
+            if gallonsFilled > 0 && milesDriven > 0 {
+                tempAvg += milesDriven / gallonsFilled
+                validFillUpsCount += 1
+            }
+        }
+
+        avgMpg = validFillUpsCount > 0 ? tempAvg / Double(validFillUpsCount) : 0.0
     }
 }
