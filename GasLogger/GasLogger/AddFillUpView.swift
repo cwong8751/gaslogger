@@ -1,21 +1,15 @@
-//
-//  AddFillUpView.swift
-//  GasLogger
-//
-//  Created by Carl on 4/2/25.
-//
 import SwiftUI
 import AlertToast
 
 struct AddFillUpView: View {
-    // input vars
-    @State private var fillUpTotalPrice: Double = 0.0
+    // input vars (use String for text fields)
+    @State private var fillUpTotalPrice: Double?
     @State private var fillUpTime: Date = Date()
-    @State private var fillUpPerGallonPrice: Double = 0.0
-    @State private var fillUpGallonAmount: Double = 0.0
+    @State private var fillUpPerGallonPriceText: String = ""
+    @State private var fillUpGallonAmountText: String = ""
+    @State private var fillUpMileageText: String = ""
     @State private var fillUpLocation: String = ""
     @State private var fillUpFuelGrade: Int = 0
-    @State private var fillUpMileage: Double = 0.0
     
     // interact vars
     let fuelGradeOptions = ["87", "91", "93", "Diesel"]
@@ -32,20 +26,25 @@ struct AddFillUpView: View {
             VStack(spacing: 0) {
                 Form {
                     Section(header: Text("Fill-Up Details")) {
-                        TextField("Price per Gallon ($)", text: Binding(
-                            get: { String(fillUpPerGallonPrice) },
-                            set: { fillUpPerGallonPrice = Double($0) ?? 0.0 }
-                        ))
-                        .keyboardType(.decimalPad)
+                        TextField("Price per Gallon ($)", text: $fillUpPerGallonPriceText)
+                            .keyboardType(.decimalPad)
+                            .onChange(of: fillUpPerGallonPriceText) { newValue in
+                                fillUpPerGallonPriceText = filterNumericInput(newValue)
+                                calculateFuelPrice()
+                            }
                         
-                        TextField("Gallons Filled", text: Binding(
-                            get: { String(fillUpGallonAmount) },
-                            set: { fillUpGallonAmount = Double($0) ?? 0.0 }
-                        ))
-                        .keyboardType(.decimalPad)
+                        TextField("Gallons Filled", text: $fillUpGallonAmountText)
+                            .keyboardType(.decimalPad)
+                            .onChange(of: fillUpGallonAmountText) { newValue in
+                                fillUpGallonAmountText = filterNumericInput(newValue)
+                                calculateFuelPrice()
+                            }
                         
-                        //                        TextField("Location", text: $fillUpLocation)
-                        TextField("Mileage (mi)", text: Binding(get: {String(fillUpMileage)}, set: {fillUpMileage = Double($0) ?? 0.0 }))
+                        TextField("Mileage (mi)", text: $fillUpMileageText)
+                            .keyboardType(.decimalPad)
+                            .onChange(of: fillUpMileageText) { newValue in
+                                fillUpMileageText = filterNumericInput(newValue)
+                            }
                         
                         Picker("Fuel Grade", selection: $fillUpFuelGrade) {
                             ForEach(0..<fuelGradeOptions.count, id: \.self) { index in
@@ -60,18 +59,19 @@ struct AddFillUpView: View {
                             Text("Your current fill-up:")
                                 .font(.title2)
                                 .fontWeight(.semibold)
-                            Text(String(format: "%.2f$", fillUpTotalPrice))
-                                .font(.largeTitle)
-                                .foregroundColor(.secondary)
+                            
+                            if let total = fillUpTotalPrice {
+                                Text(String(format: "%.2f$", total))
+                                    .font(.largeTitle)
+                                    .foregroundColor(.secondary)
+                            } else {
+                                Text("0.00$")
+                                    .font(.largeTitle)
+                                    .foregroundColor(.secondary)
+                            }
                         }
                         .padding(.vertical, 8)
                     }
-                }
-                .onChange(of: fillUpGallonAmount) {
-                    calculateFuelPrice()
-                }
-                .onChange(of: fillUpPerGallonPrice) {
-                    calculateFuelPrice()
                 }
                 .toast(isPresenting: $showAlert, duration: 2, tapToDismiss: true) {
                     AlertToast(type: .regular, title: alertMessage)
@@ -102,20 +102,7 @@ struct AddFillUpView: View {
                     .buttonStyle(PlainButtonStyle())
                     
                     Button(action: {
-                        // build a fill up object to put into sheets db
-                        // if fillupid = -1, it means we delegate the id to be auto generated later
-                        //TODO: fillUpLocation is empty right now because i need to think about what type of location i want to give it
-                        let fu = FillUp(fillUpTotalPrice: fillUpTotalPrice, fillUpTime: fillUpTime, fillUpPerGallonPrice: fillUpPerGallonPrice, fillUpGallonAmount: fillUpGallonAmount, fillUpLocation: "", fillUpFuelGrade: fillUpFuelGrade, fillUpMileage: fillUpMileage)
-                        
-                        if(viewModel.addFillUp(fu: fu)) {
-                            alertMessage = "Fill-up added successfully"
-                            showAlert = true
-                        }
-                        else{
-                            alertMessage = "Something went wrong. Fill-up not added"
-                            showAlert = true
-                        }
-                        
+                        validateAndSave()
                     }) {
                         HStack {
                             Text("Add fill up")
@@ -130,21 +117,83 @@ struct AddFillUpView: View {
                         .padding()
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.green)
+                                .fill(isFormValid ? Color.green : Color.gray)
                                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
                         )
                         .padding([.horizontal, .bottom])
                     }
                     .buttonStyle(PlainButtonStyle())
+                    .disabled(!isFormValid) // <-- disable until valid
                 }
             }
         }
         .navigationTitle("Add a fill up")
     }
     
+    // MARK: - Validation Helpers
+    
+    private var isFormValid: Bool {
+        guard let perGallon = Double(fillUpPerGallonPriceText), perGallon > 0 else { return false }
+        guard let gallons = Double(fillUpGallonAmountText), gallons > 0 else { return false }
+        guard let mileage = Double(fillUpMileageText), mileage > 0 else { return false }
+        return true
+    }
+    
     private func calculateFuelPrice() {
-        let totalPrice = fillUpPerGallonPrice * fillUpGallonAmount
-        fillUpTotalPrice = totalPrice
+        let perGallon = Double(fillUpPerGallonPriceText) ?? 0
+        let gallons = Double(fillUpGallonAmountText) ?? 0
+        fillUpTotalPrice = perGallon * gallons
+    }
+    
+    private func filterNumericInput(_ input: String) -> String {
+        let filtered = input.filter { "0123456789.".contains($0) }
+        let parts = filtered.split(separator: ".")
+        if parts.count > 2 {
+            return parts[0] + "." + parts[1]
+        }
+        return filtered
+    }
+    
+    private func validateAndSave() {
+        guard isFormValid else {
+            showValidationError("Please fill all fields with valid numbers.")
+            return
+        }
+        
+        let perGallon = Double(fillUpPerGallonPriceText) ?? 0
+        let gallons = Double(fillUpGallonAmountText) ?? 0
+        let mileage = Double(fillUpMileageText) ?? 0
+        
+        let fu = FillUp(
+            fillUpTotalPrice: fillUpTotalPrice!,
+            fillUpTime: fillUpTime,
+            fillUpPerGallonPrice: perGallon,
+            fillUpGallonAmount: gallons,
+            fillUpLocation: fillUpLocation,
+            fillUpFuelGrade: fillUpFuelGrade,
+            fillUpMileage: mileage
+        )
+        
+        if viewModel.addFillUp(fu: fu) {
+            alertMessage = "Fill-up added successfully"
+            showAlert = true
+            resetFields()
+        } else {
+            showValidationError("Something went wrong. Fill-up not added.")
+        }
+    }
+    
+    private func showValidationError(_ message: String) {
+        alertMessage = message
+        showAlert = true
+    }
+    
+    private func resetFields() {
+        fillUpPerGallonPriceText = ""
+        fillUpGallonAmountText = ""
+        fillUpMileageText = ""
+        fillUpFuelGrade = 0
+        fillUpTotalPrice = nil
     }
 }
 

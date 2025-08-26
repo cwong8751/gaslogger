@@ -12,8 +12,7 @@ import SwiftData
 struct GasLoggerApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
-            Vehicle.self,
-            Database.self
+            Vehicle.self
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 

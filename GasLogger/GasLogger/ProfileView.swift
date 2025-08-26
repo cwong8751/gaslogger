@@ -11,11 +11,9 @@ import AlertToast
 struct ProfileView: View {
     @Environment(\.modelContext) private var context
     @Query private var vehicles: [Vehicle]  // Expecting 0 or 1
-    @Query private var db: [Database] // there's only 0 or 1 again
-
+    
     @State private var vehicle: Vehicle? = nil
-    @State private var database: Database? = nil
-
+    
     // define state vars
     @State private var vehicleName = ""
     @State private var make = ""
@@ -31,18 +29,18 @@ struct ProfileView: View {
     @State private var alertMessage: String = ""
     
     // define api vars
-    @State private var sheetsDBApi: String = ""
+    @State private var sheetsDBApi: String = UserDefaults.standard.string(forKey: "SheetsDBUrl") ?? ""
     @State private var sheetsDBStatus: Bool = false
-
+    
     var body: some View {
         NavigationStack {
             Form {
                 
                 Section (header: Text("Cloud Storage")){
-//                    Text("Connected: \(sheetsDBStatus)")
-//                        .foregroundColor(sheetsDBStatus ? Color.green : Color.yellow)
-//                        .fontWeight(.bold)
-
+                    //                    Text("Connected: \(sheetsDBStatus)")
+                    //                        .foregroundColor(sheetsDBStatus ? Color.green : Color.yellow)
+                    //                        .fontWeight(.bold)
+                    
                     TextField("SheetsDB API: ", text: $sheetsDBApi)
                     
                     Button("Connect") {
@@ -52,19 +50,23 @@ struct ProfileView: View {
                             showAlert = true
                         }
                         
-                        // put db url into swift data
-                        if let existing = database {
-                            existing.dbUrl = sheetsDBApi
-                            alertMessage = "SheetsDB Url saved"
+                        guard let url = URL(string: sheetsDBApi), UIApplication.shared.canOpenURL(url) else {
+                            alertMessage = "Invalid URL format"
                             showAlert = true
+                            return
                         }
-                        else{
-                            let newDb = Database(dbUrl: sheetsDBApi)
-                            context.insert(newDb)
-                            database = newDb
-                            alertMessage = "SheetsDB Url saved"
-                            showAlert = true
-                        }
+                        
+                        validateSheetsDbUrl(sheetsDBApi) { isValid in
+                                DispatchQueue.main.async {
+                                    if isValid {
+                                        UserDefaults.standard.set(sheetsDBApi, forKey: "SheetsDBUrl")
+                                        alertMessage = "SheetsDB URL is valid and saved"
+                                    } else {
+                                        alertMessage = "SheetsDB URL is invalid or unreachable"
+                                    }
+                                    showAlert = true
+                                }
+                            }
                     }
                 }
                 
@@ -80,7 +82,7 @@ struct ProfileView: View {
                     TextField("Displacement", text: $displacement)
                         .keyboardType(.decimalPad)
                 }
-
+                
                 Section {
                     Button("Save") {
                         let yearInt = Int(year) ?? 2000
@@ -90,10 +92,10 @@ struct ProfileView: View {
                         if(vehicleName.isEmpty || make.isEmpty || model.isEmpty || year.isEmpty || vin.isEmpty || licensePlate.isEmpty || color.isEmpty || displacement.isEmpty){
                             alertMessage = "Please fill in all fields"
                             showAlert = true
-                           print("passed stupidity check")
+                            print("passed stupidity check")
                             return
                         }
-
+                        
                         // check if there is a existing vehicle or not
                         if let existing = vehicle {
                             // Update existing vehicle
@@ -126,22 +128,22 @@ struct ProfileView: View {
                             print("new vehicle is added")
                             alertMessage = "Changes saved"
                         }
-
+                        
                         print("Saved vehicle profile")
                     }
                     .foregroundColor(.blue)
                 }
-
+                
                 Section {
                     Button("Export Data") {
                         //TODO: handle functionality
                     }
-
+                    
                     Button("Clear All Data") {
                         //TODO: handle functionality
                     }
                     .foregroundColor(.red)
-
+                    
                     Button("Start Over") {
                         //TODO: handle functionality
                     }
@@ -150,13 +152,6 @@ struct ProfileView: View {
             }
             .onAppear {
                 print("vehicles: ", vehicle)
-                print("sheets db url: ", db)
-                
-                
-                // load db to textfields
-                if let d = db.first {
-                    sheetsDBApi = d.dbUrl
-                }
                 
                 // load an existing vehicle
                 if let v = vehicles.first {
@@ -176,6 +171,26 @@ struct ProfileView: View {
             }
         }
     }
+    
+    func validateSheetsDbUrl(_ urlString: String, completion: @escaping (Bool) -> Void) {
+        guard let url = URL(string: urlString) else {
+            completion(false)
+            return
+        }
+        
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD" // HEAD is lighter than GET
+        
+        URLSession.shared.dataTask(with: request) { _, response, error in
+            if let httpResponse = response as? HTTPURLResponse,
+               (200...299).contains(httpResponse.statusCode) {
+                completion(true)
+            } else {
+                completion(false)
+            }
+        }.resume()
+    }
+
 }
 
 #Preview {
