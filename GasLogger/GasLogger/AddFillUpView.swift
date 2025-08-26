@@ -17,9 +17,12 @@ struct AddFillUpView: View {
     // toast vars
     @State private var showAlert: Bool = false
     @State private var alertMessage: String = ""
+    @State private var alertType: AlertToast.AlertType = .regular
     
     // sheet db integration
     @StateObject private var viewModel = FillUpViewModel()
+    
+    @Environment(\.dismiss) private var dismiss
     
     var body: some View {
         NavigationView {
@@ -74,7 +77,7 @@ struct AddFillUpView: View {
                     }
                 }
                 .toast(isPresenting: $showAlert, duration: 2, tapToDismiss: true) {
-                    AlertToast(type: .regular, title: alertMessage)
+                    AlertToast(type: alertType, title: alertMessage)
                 }
                 
                 VStack {
@@ -177,9 +180,17 @@ struct AddFillUpView: View {
         if viewModel.addFillUp(fu: fu) {
             alertMessage = "Fill-up added successfully"
             showAlert = true
+            alertType = .complete(Color.green)
             resetFields()
+            
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    dismiss()
+                }
         } else {
             showValidationError("Something went wrong. Fill-up not added.")
+            alertType = .error(Color.red)
+            alertMessage = "Something went wrong. Fill-up not added."
+            showAlert = true
         }
     }
     

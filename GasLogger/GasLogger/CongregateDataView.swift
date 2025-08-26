@@ -12,10 +12,24 @@ struct CongregateDataView: View {
     @StateObject private var viewModel = FillUpViewModel()
     let displayParameter: String // "cost" or "mileage"
     
-    var avgCostToFillUp: Double
-    var avgCostToRun: Double
-    var totalCost: Double
-    
+    var totalCost: Double {
+        viewModel.fillUps.reduce(0) { $0 + $1.fillUpTotalPrice }
+    }
+
+    var avgCostToFillUp: Double {
+        guard !viewModel.fillUps.isEmpty else { return 0 }
+        return totalCost / Double(viewModel.fillUps.count)
+    }
+
+    var avgCostToRun: Double {
+        guard let lastMileage = viewModel.fillUps.last?.fillUpMileage, lastMileage > 0 else { return 0 }
+        
+        print("last mileage \(lastMileage)")
+        print("total cost \(totalCost)")
+        print("cost per mile: \(totalCost / lastMileage)")
+        return Double(totalCost / lastMileage)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -24,9 +38,9 @@ struct CongregateDataView: View {
                     // Summary Section
                     SectionCard(title: "Summary") {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Total spent: **\(totalCost, specifier: "%.2f")**")
-                            Text("Average fill-up cost: **\(avgCostToFillUp, specifier: "%.2f")**")
-                            Text("Average cost per mile: **\(avgCostToRun, specifier: "%.2f")**")
+                            Text("Total spent: **\(totalCost, specifier: "%.2f")** $")
+                            Text("Average fill-up cost: **\(avgCostToFillUp, specifier: "%.2f")** $")
+                            Text("Average cost per mile: **\(avgCostToRun, specifier: "%.4f")** $/mile")
                         }
                     }
                     
@@ -96,10 +110,5 @@ private struct SectionCard<Content: View>: View {
 }
 
 #Preview {
-    CongregateDataView(
-        displayParameter: "cost",
-        avgCostToFillUp: 46.0,
-        avgCostToRun: 0.12,
-        totalCost: 230.0
-    )
+    CongregateDataView(displayParameter: "cost")
 }

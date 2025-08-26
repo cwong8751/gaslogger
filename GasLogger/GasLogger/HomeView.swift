@@ -14,6 +14,10 @@ struct HomeView: View {
     @State private var costPrevDays: [Double] = []
     @State private var milesPrevDays: [Double] = []
     
+    // go to other screens
+    @State private var launchCongregateCostView = false
+    @State private var launchCongregateMileageView = false
+    
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
@@ -81,6 +85,10 @@ struct HomeView: View {
                         .background(RoundedRectangle(cornerRadius: 12)
                             .fill(Color(.systemGray6))
                             .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2))
+                        .onTapGesture {
+                            launchCongregateMileageView = true
+                        }
+                        
                         
                         // cost graph
                         VStack(alignment: .leading, spacing: 8) {
@@ -113,6 +121,9 @@ struct HomeView: View {
                         .background(RoundedRectangle(cornerRadius: 12)
                             .fill(Color(.systemGray6))
                             .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2))
+                        .onTapGesture {
+                            launchCongregateCostView = true
+                        }
                         
                         Spacer(minLength: 100)
                     }
@@ -175,8 +186,18 @@ struct HomeView: View {
                     }
                 }
             }
+            
+            NavigationLink(destination: CongregateDataView(displayParameter: "mileage"),
+                           isActive: $launchCongregateMileageView) {
+                EmptyView()
+            }
+            
+            NavigationLink(destination: CongregateDataView(displayParameter: "cost"), isActive: $launchCongregateCostView) {
+                EmptyView()
+            }
         }
     }
+
 }
 
 #Preview {
