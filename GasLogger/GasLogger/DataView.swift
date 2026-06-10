@@ -4,16 +4,19 @@ struct DataView: View {
     @StateObject private var viewModel = FillUpViewModel()
     @State private var launchAddFillUpPage = false
 
+    // long-press state
+    @State private var selectedFillUp: FillUp? = nil
+    @State private var showActionSheet = false
+    @State private var editTarget: FillUp? = nil
+    @State private var showEditView = false
+    @State private var showDeleteConfirm = false
+
     /// Display newest fill-up first
     private var reversedFillUps: [FillUp] {
         Array(viewModel.fillUps.reversed())
     }
 
-    func deleteFillUp(at offsets: IndexSet) {
-        for index in offsets {
-            viewModel.deleteFillUp(fillUpId: reversedFillUps[index].id)
-        }
-    }
+    private var latestId: UUID? { reversedFillUps.first?.id }
 
     var body: some View {
         NavigationStack {
@@ -29,18 +32,49 @@ struct DataView: View {
                         }
                         .frame(maxHeight: .infinity)
                     } else {
-                        List {
-                            ForEach(Array(reversedFillUps.enumerated()), id: \.element.id) { reversedIdx, item in
-                                let originalIndex = viewModel.fillUps.count - 1 - reversedIdx
-                                FillUpCard(
-                                    item: item,
-                                    previousItem: originalIndex > 0 ? viewModel.fillUps[originalIndex - 1] : nil
-                                )
-                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                        ScrollView {
+                            LazyVStack(spacing: 12) {
+                                ForEach(Array(reversedFillUps.enumerated()), id: \.element.id) { reversedIdx, item in
+                                    let originalIndex = viewModel.fillUps.count - 1 - reversedIdx
+                                    let isLatest = item.id == latestId
+
+                                    FillUpCard(
+                                        item: item,
+                                        previousItem: originalIndex > 0 ? viewModel.fillUps[originalIndex - 1] : nil
+                                    )
+                                    .padding(14)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 14)
+                                            .fill(Color(.systemGray6))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14)
+                                            .strokeBorder(Color(.systemGray4), lineWidth: 1)
+                                    )
+                                    .contentShape(RoundedRectangle(cornerRadius: 14))
+                                    .contextMenu {
+                                        Button {
+                                            editTarget = item
+                                            showEditView = true
+                                        } label: {
+                                            Label("Edit", systemImage: "pencil")
+                                        }
+
+                                        if isLatest {
+                                            Button(role: .destructive) {
+                                                selectedFillUp = item
+                                                showDeleteConfirm = true
+                                            } label: {
+                                                Label("Delete", systemImage: "trash")
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            .onDelete(perform: deleteFillUp)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 8)
+                            .padding(.bottom, 100)   // clear the floating button
                         }
-                        .listStyle(.plain)
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -74,9 +108,31 @@ struct DataView: View {
             }
             .navigationTitle("Mileage Log")
 
+            // Hidden nav links
             NavigationLink(destination: AddFillUpView(), isActive: $launchAddFillUpPage) {
                 EmptyView()
             }
+            NavigationLink(
+                destination: editTarget.map { EditFillUpView(fillUp: $0) },
+                isActive: $showEditView
+            ) {
+                EmptyView()
+            }
+        }
+        // Delete confirmation
+        .confirmationDialog(
+            "Delete this fill-up?",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let fu = selectedFillUp {
+                    viewModel.deleteFillUp(fillUpId: fu.id)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This action cannot be undone.")
         }
     }
 }
@@ -122,7 +178,7 @@ private struct FillUpCard: View {
                     .foregroundColor(.orange)
             }
 
-            // Row 2: total price (prominent) + gallons @ price
+            // Row 2: total price + gallons @ price
             HStack(alignment: .firstTextBaseline) {
                 Text("$\(item.fillUpTotalPrice, specifier: "%.2f")")
                     .font(.title2)
@@ -134,9 +190,7 @@ private struct FillUpCard: View {
                     .foregroundColor(.secondary)
             }
 
-            Divider()
-
-            // Row 3: MPG (or first fill-up label) + miles driven
+            // Row 3: MPG + miles driven
             HStack {
                 if let mpg = mpg {
                     Label(String(format: "%.1f MPG", mpg), systemImage: "gauge.medium")
@@ -156,7 +210,7 @@ private struct FillUpCard: View {
                 }
             }
 
-            // Row 4: odometer reading
+            // Row 4: odometer
             Text(String(format: "Odometer: %.0f mi", item.fillUpMileage))
                 .font(.caption)
                 .foregroundColor(.secondary)

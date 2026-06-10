@@ -40,10 +40,12 @@ struct ProfileView: View {
     // cloud backup
     @State private var googleDriveEnabled: Bool = false
 
-    // export
+    // export / import / clear
     @StateObject private var viewModel = FillUpViewModel()
-    @State private var showExportSheet = false
-    @State private var exportURL: URL? = nil
+    @State private var showExportSheet  = false
+    @State private var exportURL: URL?  = nil
+    @State private var showImportView   = false
+    @State private var showClearConfirm = false
 
     // privacy & about
     @State private var showPrivacyPolicy = false
@@ -176,6 +178,10 @@ struct ProfileView: View {
 
                 // MARK: Data actions
                 Section {
+                    Button("Import Data") {
+                        showImportView = true
+                    }
+
                     Button("Export Data") {
                         Task {
                             await viewModel.fetchFillUps()
@@ -187,14 +193,9 @@ struct ProfileView: View {
                     }
 
                     Button("Clear All Data") {
-                        // TODO: handle functionality
+                        showClearConfirm = true
                     }
                     .foregroundColor(.red)
-
-                    Button("Start Over") {
-                        // TODO: handle functionality
-                    }
-                    .foregroundColor(.orange)
                 }
 
                 // MARK: Privacy & About
@@ -225,6 +226,21 @@ struct ProfileView: View {
             }
             .sheet(isPresented: $showExportSheet) {
                 if let url = exportURL { ActivityShareSheet(url: url) }
+            }
+            .sheet(isPresented: $showImportView) { ImportView() }
+            .confirmationDialog(
+                "Clear All Data?",
+                isPresented: $showClearConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Clear All Data", role: .destructive) {
+                    viewModel.clearLocalData()
+                    alertMessage = "All local data has been cleared"
+                    showAlert = true
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This action is irreversible and all data will be removed. If you have SheetsDB connected, that data will NOT be removed.")
             }
             .sheet(isPresented: $showPrivacyPolicy) { PrivacyPolicyView() }
             .sheet(isPresented: $showTermsOfService) { TermsOfServiceView() }
