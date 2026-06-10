@@ -57,6 +57,18 @@ struct FillUp: Codable, Identifiable{
         case fillUpMileage = "mileage" //MARK: default units in imperial
     }
     
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id.uuidString, forKey: .id)
+        try container.encode(String(fillUpTotalPrice), forKey: .fillUpTotalPrice)
+        try container.encode(ISO8601DateFormatter().string(from: fillUpTime), forKey: .fillUpTime)
+        try container.encode(String(fillUpPerGallonPrice), forKey: .fillUpPerGallonPrice)
+        try container.encode(String(fillUpGallonAmount), forKey: .fillUpGallonAmount)
+        try container.encode(fillUpLocation, forKey: .fillUpLocation)
+        try container.encode(fillUpFuelGrade, forKey: .fillUpFuelGrade)
+        try container.encode(String(fillUpMileage), forKey: .fillUpMileage)
+    }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         

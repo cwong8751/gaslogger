@@ -1,183 +1,220 @@
 import SwiftUI
 import Charts
 
+private struct ChartPoint: Identifiable {
+    let id = UUID()
+    let date: Date
+    let value: Double
+}
+
 struct HomeView: View {
-    
-    // state vars
+
     @State private var launchAddFillUpPage = false
     @StateObject private var viewModel = FillUpViewModel()
-    
-    @State private var fuelLogText = "Loading..."
+
+    @State private var fuelLogText  = "Loading..."
     @State private var efficiencyText = "Loading..."
-    
-    // graph vars
-    @State private var costPrevDays: [Double] = []
-    @State private var milesPrevDays: [Double] = []
-    
-    // go to other screens
-    @State private var launchCongregateCostView = false
+
+    @State private var mileagePoints: [ChartPoint] = []
+    @State private var costPoints: [ChartPoint] = []
+
+    @State private var launchCongregateCostView    = false
     @State private var launchCongregateMileageView = false
-    
+    @State private var launchEfficiencyView        = false
+
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
                 ScrollView {
                     VStack(spacing: 16) {
-                        
-                        // fuel log card
+
+                        // MARK: Fuel log card
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Fuel Log")
-                                .font(.title2)
-                                .fontWeight(.bold)
+                                .font(.title2).fontWeight(.bold)
                             Text(fuelLogText)
-                                .font(.headline)
-                                .foregroundColor(.secondary)
+                                .font(.headline).foregroundColor(.secondary)
                         }
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 12)
-                            .fill(Color(.systemGray6))
-                            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2))
-                        
-                        // efficiency card
+                        .background(card)
+
+                        // MARK: Efficiency card (tappable)
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Efficiency")
-                                .font(.title2)
-                                .fontWeight(.bold)
+                            HStack {
+                                Text("Efficiency")
+                                    .font(.title2).fontWeight(.bold)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundColor(.secondary)
+                                    .font(.caption)
+                            }
                             Text(efficiencyText)
-                                .font(.largeTitle)
-                                .foregroundColor(.secondary)
+                                .font(.largeTitle).foregroundColor(.secondary)
                         }
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 12)
-                            .fill(Color(.systemGray6))
-                            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2))
-                        
-                        // mileage graph
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Mileage in the last 3 fill-ups")
-                                .font(.title2)
-                                .fontWeight(.bold)
-                            
-                            if milesPrevDays.count > 0 {
-                                Chart {
-                                    ForEach(Array(milesPrevDays.enumerated()), id: \.offset) { idx, val in
-                                        LineMark(
-                                            x: .value("Fill-up", idx + 1),
-                                            y: .value("Mileage", val)
-                                        )
-                                        PointMark(
-                                            x: .value("Fill-up", idx + 1),
-                                            y: .value("Mileage", val)
-                                        )
+                        .background(card)
+                        .onTapGesture { launchEfficiencyView = true }
+
+                        // MARK: Mileage graph
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("Odometer – last fill-ups")
+                                    .font(.title2).fontWeight(.bold)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundColor(.secondary).font(.caption)
+                            }
+
+                            if mileagePoints.isEmpty {
+                                emptyGraphLabel
+                            } else {
+                                Chart(mileagePoints) { pt in
+                                    LineMark(
+                                        x: .value("Date", pt.date, unit: .day),
+                                        y: .value("Odometer (mi)", pt.value)
+                                    )
+                                    .foregroundStyle(Color.blue)
+                                    .lineStyle(StrokeStyle(lineWidth: 2))
+
+                                    PointMark(
+                                        x: .value("Date", pt.date, unit: .day),
+                                        y: .value("Odometer (mi)", pt.value)
+                                    )
+                                    .foregroundStyle(Color.blue)
+                                    .annotation(position: .top, alignment: .center) {
+                                        Text("\(Int(pt.value)) mi")
+                                            .font(.caption2)
+                                            .foregroundColor(.blue)
                                     }
                                 }
-                                .aspectRatio(3, contentMode: .fit)
-                                .padding()
-                            } else {
-                                Text("We don't have enough information to generate a graph")
-                                    .foregroundColor(.secondary)
+                                .chartXAxis {
+                                    AxisMarks(values: .automatic) { val in
+                                        AxisGridLine()
+                                        AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                                    }
+                                }
+                                .chartYAxis {
+                                    AxisMarks { val in
+                                        AxisGridLine()
+                                        AxisValueLabel {
+                                            if let v = val.as(Double.self) {
+                                                Text("\(Int(v))")
+                                                    .font(.caption2)
+                                            }
+                                        }
+                                    }
+                                }
+                                .frame(height: 200)
                             }
                         }
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 12)
-                            .fill(Color(.systemGray6))
-                            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2))
-                        .onTapGesture {
-                            launchCongregateMileageView = true
-                        }
-                        
-                        
-                        // cost graph
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Cost in the past 3 fill-ups")
-                                .font(.title2)
-                                .fontWeight(.bold)
-                            
-                            if costPrevDays.count > 0 {
-                                Chart {
-                                    ForEach(Array(costPrevDays.enumerated()), id: \.offset) { idx, val in
-                                        LineMark(
-                                            x: .value("Fill-up", idx + 1),
-                                            y: .value("Cost", val)
+                        .background(card)
+                        .onTapGesture { launchCongregateMileageView = true }
+
+                        // MARK: Cost graph
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("Cost – last fill-ups")
+                                    .font(.title2).fontWeight(.bold)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundColor(.secondary).font(.caption)
+                            }
+
+                            if costPoints.isEmpty {
+                                emptyGraphLabel
+                            } else {
+                                Chart(costPoints) { pt in
+                                    BarMark(
+                                        x: .value("Date", pt.date, unit: .day),
+                                        y: .value("Cost ($)", pt.value)
+                                    )
+                                    .foregroundStyle(
+                                        LinearGradient(
+                                            colors: [.green.opacity(0.7), .green],
+                                            startPoint: .bottom,
+                                            endPoint: .top
                                         )
-                                        PointMark(
-                                            x: .value("Fill-up", idx + 1),
-                                            y: .value("Cost", val)
-                                        )
+                                    )
+                                    .annotation(position: .top) {
+                                        Text("$\(pt.value, specifier: "%.2f")")
+                                            .font(.caption2)
+                                            .foregroundColor(.green)
                                     }
                                 }
-                                .aspectRatio(3, contentMode: .fit)
-                                .padding()
-                            } else {
-                                Text("We don't have enough information to generate a graph")
-                                    .foregroundColor(.secondary)
+                                .chartXAxis {
+                                    AxisMarks(values: .automatic) { _ in
+                                        AxisGridLine()
+                                        AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                                    }
+                                }
+                                .chartYAxis {
+                                    AxisMarks { val in
+                                        AxisGridLine()
+                                        AxisValueLabel {
+                                            if let v = val.as(Double.self) {
+                                                Text("$\(Int(v))")
+                                                    .font(.caption2)
+                                            }
+                                        }
+                                    }
+                                }
+                                .frame(height: 200)
                             }
                         }
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 12)
-                            .fill(Color(.systemGray6))
-                            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2))
-                        .onTapGesture {
-                            launchCongregateCostView = true
-                        }
-                        
+                        .background(card)
+                        .onTapGesture { launchCongregateCostView = true }
+
                         Spacer(minLength: 100)
                     }
                     .padding()
                 }
-                
+
+                // MARK: Add fill-up button
                 VStack {
-                    Button(action: {
-                        launchAddFillUpPage = true
-                    }) {
+                    Button(action: { launchAddFillUpPage = true }) {
                         HStack {
                             Text("Add a fill up")
-                                .fontWeight(.light)
-                                .font(.largeTitle)
+                                .fontWeight(.semibold)
+                                .font(.title3)
                                 .foregroundColor(.primary)
                             Spacer()
                             Image(systemName: "fuelpump.fill")
-                                .font(.title)
+                                .font(.title3)
                                 .foregroundColor(.primary)
                         }
-                        .padding()
-                        .background(RoundedRectangle(cornerRadius: 12)
-                            .fill(Color.green)
-                            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2))
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.green)
+                                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                        )
                         .padding([.horizontal, .bottom])
                     }
                     .buttonStyle(PlainButtonStyle())
-                    
+
                     NavigationLink(destination: AddFillUpView(), isActive: $launchAddFillUpPage) {
                         EmptyView()
                     }
                 }
             }
+            .navigationTitle("Home")
             .ignoresSafeArea(.keyboard)
             .onAppear {
                 Task {
                     await viewModel.fetchFillUps()
-                    
-                    fuelLogText = "You logged \(viewModel.fillUps.count) fill-ups so far."
-                    
-                    if viewModel.fillUps.count >= 3 {
-                        let curLen = viewModel.fillUps.count - 1
-                        milesPrevDays = [
-                            viewModel.fillUps[curLen].fillUpMileage,
-                            viewModel.fillUps[curLen - 1].fillUpMileage,
-                            viewModel.fillUps[curLen - 2].fillUpMileage
-                        ]
-                        costPrevDays = [
-                            viewModel.fillUps[curLen].fillUpTotalPrice,
-                            viewModel.fillUps[curLen - 1].fillUpTotalPrice,
-                            viewModel.fillUps[curLen - 2].fillUpTotalPrice
-                        ]
-                    }
-                    
+                    fuelLogText = "You logged \(viewModel.fillUps.count) fill ups so far."
+
+                    let recent = Array(viewModel.fillUps.suffix(5))
+                    mileagePoints = recent.map { ChartPoint(date: $0.fillUpTime, value: $0.fillUpMileage) }
+                    costPoints    = recent.map { ChartPoint(date: $0.fillUpTime, value: $0.fillUpTotalPrice) }
+
                     if viewModel.fillUps.count > 1 {
                         viewModel.calcMpg()
                         efficiencyText = String(format: "%.2f mpg", viewModel.avgMpg)
@@ -186,18 +223,30 @@ struct HomeView: View {
                     }
                 }
             }
-            
-            NavigationLink(destination: CongregateDataView(displayParameter: "mileage"),
-                           isActive: $launchCongregateMileageView) {
-                EmptyView()
-            }
-            
-            NavigationLink(destination: CongregateDataView(displayParameter: "cost"), isActive: $launchCongregateCostView) {
-                EmptyView()
-            }
+
+            NavigationLink(destination: OdometerDataView(),
+                           isActive: $launchCongregateMileageView) { EmptyView() }
+
+            NavigationLink(destination: CostDataView(),
+                           isActive: $launchCongregateCostView) { EmptyView() }
+
+            NavigationLink(destination: EfficiencyDataView(),
+                           isActive: $launchEfficiencyView) { EmptyView() }
         }
+        
     }
 
+    private var card: some View {
+        RoundedRectangle(cornerRadius: 12)
+            .fill(Color(.systemGray6))
+            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+    }
+
+    private var emptyGraphLabel: some View {
+        Text("Not enough data to generate a graph")
+            .foregroundColor(.secondary)
+            .font(.subheadline)
+    }
 }
 
 #Preview {

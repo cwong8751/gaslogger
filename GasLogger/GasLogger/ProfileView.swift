@@ -1,20 +1,24 @@
-//
-//  ProfileView.swift
-//  GasLogger
-//
-//  Created by Carl on 4/2/25.
-//import SwiftUI
 import SwiftData
 import SwiftUI
 import AlertToast
 
+struct ActivityShareSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
 struct ProfileView: View {
     @Environment(\.modelContext) private var context
-    @Query private var vehicles: [Vehicle]  // Expecting 0 or 1
-    
+    @Query private var vehicles: [Vehicle]
+
     @State private var vehicle: Vehicle? = nil
-    
-    // define state vars
+
+    // vehicle fields
     @State private var vehicleName = ""
     @State private var make = ""
     @State private var model = ""
@@ -23,82 +27,124 @@ struct ProfileView: View {
     @State private var licensePlate = ""
     @State private var color = ""
     @State private var displacement = ""
-    
-    // define toast vars
+
+    // toast
     @State private var showAlert: Bool = false
     @State private var alertMessage: String = ""
-    
-    // define api vars
+
+    // sheetsdb
     @State private var sheetsDBApi: String = UserDefaults.standard.string(forKey: "SheetsDBUrl") ?? ""
-    @State private var sheetsDBStatus: Bool = false
-    
+    @State private var sheetsDBConnected: Bool = !(UserDefaults.standard.string(forKey: "SheetsDBUrl") ?? "").isEmpty
+    @State private var showSheetsDBInstructions: Bool = false
+
+    // cloud backup
+    @State private var googleDriveEnabled: Bool = false
+
+    // export
+    @StateObject private var viewModel = FillUpViewModel()
+    @State private var showExportSheet = false
+    @State private var exportURL: URL? = nil
+
+    // privacy & about
+    @State private var showPrivacyPolicy = false
+    @State private var showTermsOfService = false
+    @State private var showAbout = false
+
+    @FocusState private var isAnyFieldFocused: Bool
+
     var body: some View {
         NavigationStack {
             Form {
-                
-                Section (header: Text("Cloud Storage")){
-                    //                    Text("Connected: \(sheetsDBStatus)")
-                    //                        .foregroundColor(sheetsDBStatus ? Color.green : Color.yellow)
-                    //                        .fontWeight(.bold)
-                    
-                    TextField("SheetsDB API: ", text: $sheetsDBApi)
-                    
-                    Button("Connect") {
-                        // stupid check first
-                        if(sheetsDBApi.isEmpty) {
-                            alertMessage = "Please fill in all fields"
-                            showAlert = true
-                        }
-                        
-                        guard let url = URL(string: sheetsDBApi), UIApplication.shared.canOpenURL(url) else {
-                            alertMessage = "Invalid URL format"
-                            showAlert = true
-                            return
-                        }
-                        
-                        validateSheetsDbUrl(sheetsDBApi) { isValid in
-                                DispatchQueue.main.async {
-                                    if isValid {
-                                        UserDefaults.standard.set(sheetsDBApi, forKey: "SheetsDBUrl")
-                                        alertMessage = "SheetsDB URL is valid and saved"
-                                    } else {
-                                        alertMessage = "SheetsDB URL is invalid or unreachable"
-                                    }
-                                    showAlert = true
-                                }
+
+                // MARK: SheetsDB
+                Section(header: Text("SheetsDB")) {
+                    Button {
+                        showSheetsDBInstructions = true
+                    } label: {
+                        Label("Learn more about SheetsDB", systemImage: "info.circle")
+                            .foregroundColor(.accentColor)
+                    }
+                    .sheet(isPresented: $showSheetsDBInstructions) {
+                        SheetDbInstructionView()
+                    }
+                    if sheetsDBConnected {
+                        HStack {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.green)
+                            Text("Connected")
+                                .foregroundColor(.green)
+                            Spacer()
+                            Button("Disconnect") {
+                                UserDefaults.standard.removeObject(forKey: "SheetsDBUrl")
+                                sheetsDBApi = ""
+                                sheetsDBConnected = false
+                                alertMessage = "SheetsDB disconnected"
+                                showAlert = true
                             }
+                            .foregroundColor(.red)
+                        }
+                    } else {
+                        TextField("SheetsDB API URL", text: $sheetsDBApi)
+                            .autocapitalization(.none)
+                            .keyboardType(.URL)
+
+                        Button("Connect") {
+                            guard !sheetsDBApi.isEmpty else {
+                                alertMessage = "Please enter the API URL"
+                                showAlert = true
+                                return
+                            }
+                            guard URL(string: sheetsDBApi) != nil else {
+                                alertMessage = "Invalid URL format"
+                                showAlert = true
+                                return
+                            }
+                            Task { await connectToSheetsDB() }
+                        }
                     }
                 }
-                
+
+                // MARK: Cloud Backup
+                Section(header: Text("Cloud Backup")) {
+                    Toggle("Google Drive", isOn: $googleDriveEnabled)
+                        // TODO: implement Google Drive backup
+                }
+
+                // MARK: Vehicle Info
                 Section(header: Text("Vehicle Info")) {
                     TextField("Vehicle Name", text: $vehicleName)
+                        .focused($isAnyFieldFocused)
                     TextField("Make", text: $make)
+                        .focused($isAnyFieldFocused)
                     TextField("Model", text: $model)
+                        .focused($isAnyFieldFocused)
                     TextField("Year", text: $year)
                         .keyboardType(.numberPad)
-                    TextField("VIN", text: $vin)
-                    TextField("License Plate", text: $licensePlate)
-                    TextField("Color", text: $color)
-                    TextField("Displacement", text: $displacement)
+                        .focused($isAnyFieldFocused)
+                    TextField("VIN (optional)", text: $vin)
+                        .focused($isAnyFieldFocused)
+                    TextField("License Plate (optional)", text: $licensePlate)
+                        .focused($isAnyFieldFocused)
+                    TextField("Color (optional)", text: $color)
+                        .focused($isAnyFieldFocused)
+                    TextField("Displacement (optional)", text: $displacement)
                         .keyboardType(.decimalPad)
+                        .focused($isAnyFieldFocused)
                 }
-                
+
+                // MARK: Save
                 Section {
                     Button("Save") {
                         let yearInt = Int(year) ?? 2000
                         let displacementDouble = Double(displacement) ?? 0.0
-                        
-                        // stupid check
-                        if(vehicleName.isEmpty || make.isEmpty || model.isEmpty || year.isEmpty || vin.isEmpty || licensePlate.isEmpty || color.isEmpty || displacement.isEmpty){
-                            alertMessage = "Please fill in all fields"
+
+                        if vehicleName.isEmpty || make.isEmpty || model.isEmpty || year.isEmpty {
+                            alertMessage = "Please fill in Vehicle Name, Make, Model, and Year"
                             showAlert = true
-                            print("passed stupidity check")
                             return
                         }
-                        
-                        // check if there is a existing vehicle or not
+
                         if let existing = vehicle {
-                            // Update existing vehicle
                             existing.vehicleName = vehicleName
                             existing.vehicleMake = make
                             existing.vehicleModel = model
@@ -107,11 +153,7 @@ struct ProfileView: View {
                             existing.licensePlate = licensePlate
                             existing.vehicleColor = color
                             existing.vehicleDisplacement = displacementDouble
-                            showAlert = true
-                            print("vehicle chnages saved")
-                            alertMessage = "Changes saved"
                         } else {
-                            // we create a new vehicle
                             let newVehicle = Vehicle(
                                 vehicleName: vehicleName,
                                 vehicleMake: make,
@@ -124,36 +166,48 @@ struct ProfileView: View {
                             )
                             context.insert(newVehicle)
                             vehicle = newVehicle
-                            showAlert = true
-                            print("new vehicle is added")
-                            alertMessage = "Changes saved"
                         }
-                        
-                        print("Saved vehicle profile")
+
+                        alertMessage = "Changes saved"
+                        showAlert = true
                     }
                     .foregroundColor(.blue)
                 }
-                
+
+                // MARK: Data actions
                 Section {
                     Button("Export Data") {
-                        //TODO: handle functionality
+                        Task {
+                            await viewModel.fetchFillUps()
+                            if let url = viewModel.exportCSV() {
+                                exportURL = url
+                                showExportSheet = true
+                            }
+                        }
                     }
-                    
+
                     Button("Clear All Data") {
-                        //TODO: handle functionality
+                        // TODO: handle functionality
                     }
                     .foregroundColor(.red)
-                    
+
                     Button("Start Over") {
-                        //TODO: handle functionality
+                        // TODO: handle functionality
                     }
                     .foregroundColor(.orange)
                 }
+
+                // MARK: Privacy & About
+                Section(header: Text("Privacy & About")) {
+                    Button("Privacy Policy") { showPrivacyPolicy = true }
+                    Button("Terms of Service") { showTermsOfService = true }
+                    Button("About") { showAbout = true }
+                        .foregroundColor(.primary)
+                }
             }
+            .navigationTitle("My Profile")
+            .scrollDismissesKeyboard(.immediately)
             .onAppear {
-                print("vehicles: ", vehicle)
-                
-                // load an existing vehicle
                 if let v = vehicles.first {
                     vehicle = v
                     vehicleName = v.vehicleName
@@ -169,28 +223,65 @@ struct ProfileView: View {
             .toast(isPresenting: $showAlert, duration: 2, tapToDismiss: true) {
                 AlertToast(type: .regular, title: alertMessage)
             }
-        }
-    }
-    
-    func validateSheetsDbUrl(_ urlString: String, completion: @escaping (Bool) -> Void) {
-        guard let url = URL(string: urlString) else {
-            completion(false)
-            return
-        }
-        
-        var request = URLRequest(url: url)
-        request.httpMethod = "HEAD" // HEAD is lighter than GET
-        
-        URLSession.shared.dataTask(with: request) { _, response, error in
-            if let httpResponse = response as? HTTPURLResponse,
-               (200...299).contains(httpResponse.statusCode) {
-                completion(true)
-            } else {
-                completion(false)
+            .sheet(isPresented: $showExportSheet) {
+                if let url = exportURL { ActivityShareSheet(url: url) }
             }
-        }.resume()
+            .sheet(isPresented: $showPrivacyPolicy) { PrivacyPolicyView() }
+            .sheet(isPresented: $showTermsOfService) { TermsOfServiceView() }
+            .alert("Gaslogger 2026", isPresented: $showAbout) {
+                Button("OK", role: .cancel) {}
+            }
+        }
     }
 
+    private func connectToSheetsDB() async {
+        let requiredKeys = ["id", "total_price", "time", "gallon_per_price",
+                            "gallons", "location", "fuel_grade", "swift_uuid", "mileage"]
+
+        let base = sheetsDBApi.hasSuffix("/") ? String(sheetsDBApi.dropLast()) : sheetsDBApi
+        guard let keysURL = URL(string: "\(base)/keys") else {
+            await MainActor.run {
+                alertMessage = "Connection error"
+                showAlert = true
+            }
+            return
+        }
+
+        do {
+            let (data, response) = try await URLSession.shared.data(from: keysURL)
+
+            guard let http = response as? HTTPURLResponse,
+                  (200...299).contains(http.statusCode) else {
+                await MainActor.run {
+                    alertMessage = "Connection error"
+                    showAlert = true
+                }
+                return
+            }
+
+            let returnedKeys = try JSONDecoder().decode([String].self, from: data)
+
+            // Verify every required key is present (order-independent)
+            let hasAllKeys = requiredKeys.allSatisfy { returnedKeys.contains($0) }
+
+            await MainActor.run {
+                if hasAllKeys {
+                    UserDefaults.standard.set(sheetsDBApi, forKey: "SheetsDBUrl")
+                    sheetsDBConnected = true
+                    alertMessage = "Connected"
+                } else {
+                    alertMessage = "Connection error"
+                }
+                showAlert = true
+            }
+        } catch {
+            print("SheetsDB keys check error: \(error)")
+            await MainActor.run {
+                alertMessage = "Connection error"
+                showAlert = true
+            }
+        }
+    }
 }
 
 #Preview {

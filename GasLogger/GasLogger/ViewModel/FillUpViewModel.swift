@@ -1,120 +1,154 @@
-//
-//  FillUpViewModel.swift
-//  GasLogger
-//
-//  Created by Carl on 4/3/25.
-//
 import Foundation
 
 class FillUpViewModel: ObservableObject {
     @Published var fillUps: [FillUp] = []
     @Published var avgMpg: Double = 0.0
-    private let baseUrl = "https://sheetdb.io/api/v1/7cdz8ckcesiy5" //TODO: replace this with the swift data containing base url
-    
 
-    // MARK: - Fetch all fill ups
-    func fetchFillUps() async {
-        guard let url = URL(string: baseUrl) else { return }
+    // MARK: - SheetsDB (optional mirror)
 
-        do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
+    /// Returns the saved SheetsDB URL, or nil if not configured.
+    private var sheetsDBUrl: String? {
+        let val = UserDefaults.standard.string(forKey: "SheetsDBUrl") ?? ""
+        return val.isEmpty ? nil : val
+    }
 
-            let fillups = try decoder.decode([FillUp].self, from: data)
+    // MARK: - Local storage (primary)
 
-            // Update on the main thread
-            await MainActor.run {
-                self.fillUps = fillups
-                print("done fetching fillups, fillups length: \(fillups.count)")
-            }
-        } catch {
-            print("Error fetching fillups: \(error)")
+    private var localStorageURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("fillups.json")
+    }
+
+    private func loadLocalFillUps() -> [FillUp] {
+        guard let data = try? Data(contentsOf: localStorageURL) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode([FillUp].self, from: data)) ?? []
+    }
+
+    private func saveLocalFillUps(_ items: [FillUp]) {
+        let encoder = JSONEncoder()
+        if let data = try? encoder.encode(items) {
+            try? data.write(to: localStorageURL, options: .atomic)
         }
     }
 
-    // MARK: - Add a new fill up
-    func addFillUp(fu: FillUp) -> Bool {
-        print("adding a fillup")
-        guard let url = URL(string: baseUrl) else { return  false }
+    // MARK: - SheetsDB mirror helpers
+
+    /// Mirrors a single fill-up POST to SheetsDB if a URL is configured.
+    private func mirrorAddToSheetsDB(_ fu: FillUp) {
+        guard let baseUrl = sheetsDBUrl, let url = URL(string: baseUrl) else { return }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let body = ["data": [
+        let body: [String: Any] = ["data": [
             "id": "INCREMENT",
             "total_price": String(fu.fillUpTotalPrice),
             "time": ISO8601DateFormatter().string(from: fu.fillUpTime),
             "gallon_per_price": String(fu.fillUpPerGallonPrice),
             "gallons": String(fu.fillUpGallonAmount),
             "location": fu.fillUpLocation,
-            "fuel_grade": String(fu.fillUpFuelGrade),
-            "swift_uuid": fu.id.uuidString, // convert to string first
-            "mileage": fu.fillUpMileage
+            "fuel_grade": fu.fillUpFuelGrade,
+            "swift_uuid": fu.id.uuidString,
+            "mileage": String(fu.fillUpMileage)
         ]]
 
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
         URLSession.shared.dataTask(with: request) { _, _, error in
             if let error = error {
-                print("POST error: \(error)")
+                print("SheetsDB mirror POST error: \(error)")
             } else {
-                print("fill up successfully added")
-                // do nothing for now
-//                DispatchQueue.main.async {
-//                    self.fetchFillUps()
-//                }
+                print("SheetsDB mirror: fill-up added")
             }
         }.resume()
-        
-        return true
     }
 
-    // MARK: - Delete fill up
-    func deleteFillUp(fillUpId: UUID) {
-        guard let url = URL(string: "\(baseUrl)/swift_uuid/\(fillUpId.uuidString)") else { return }
+    /// Mirrors a DELETE to SheetsDB if a URL is configured.
+    private func mirrorDeleteFromSheetsDB(fillUpId: UUID) {
+        guard let baseUrl = sheetsDBUrl,
+              let url = URL(string: "\(baseUrl)/swift_uuid/\(fillUpId.uuidString)") else { return }
 
         var request = URLRequest(url: url)
         request.httpMethod = "DELETE"
 
         URLSession.shared.dataTask(with: request) { _, _, error in
             if let error = error {
-                print("DELETE error: \(error)")
+                print("SheetsDB mirror DELETE error: \(error)")
             } else {
-                print("delete success")
-                Task{
-                    await self.fetchFillUps()
-                }
+                print("SheetsDB mirror: fill-up deleted")
             }
         }.resume()
     }
-    
-    // MARK: stupidity check. if the user has a valid api endpoint or not
-    //TODO: stub, finish this
-    func urlCheck() -> Bool {
+
+    // MARK: - Fetch
+
+    func fetchFillUps() async {
+        let items = loadLocalFillUps()
+        await MainActor.run { self.fillUps = items }
+    }
+
+    // MARK: - Add
+
+    func addFillUp(fu: FillUp) -> Bool {
+        // Always write to local storage first
+        var items = loadLocalFillUps()
+        items.append(fu)
+        saveLocalFillUps(items)
+        DispatchQueue.main.async { self.fillUps = items }
+
+        // Mirror to SheetsDB if connected
+        mirrorAddToSheetsDB(fu)
+
         return true
     }
-    
-    // auto calculate mpg
+
+    // MARK: - Delete
+
+    func deleteFillUp(fillUpId: UUID) {
+        // Always remove from local storage first
+        var items = loadLocalFillUps()
+        items.removeAll { $0.id == fillUpId }
+        saveLocalFillUps(items)
+        DispatchQueue.main.async { self.fillUps = items }
+
+        // Mirror to SheetsDB if connected
+        mirrorDeleteFromSheetsDB(fillUpId: fillUpId)
+    }
+
+    // MARK: - MPG
+
     func calcMpg() {
         var tempAvg: Double = 0.0
-        var validFillUpsCount: Int = 0
+        var validCount: Int = 0
 
-        for index in 1..<fillUps.count { // go from second element
-            let currentFillUp = fillUps[index]
-            let previousFillUp = fillUps[index - 1]
-
-            let milesDriven = currentFillUp.fillUpMileage - previousFillUp.fillUpMileage
-            let gallonsFilled = currentFillUp.fillUpGallonAmount
-
-            if gallonsFilled > 0 && milesDriven > 0 {
-                tempAvg += milesDriven / gallonsFilled
-                validFillUpsCount += 1
+        for index in 1..<fillUps.count {
+            let cur = fillUps[index]
+            let prev = fillUps[index - 1]
+            let miles = cur.fillUpMileage - prev.fillUpMileage
+            let gallons = cur.fillUpGallonAmount
+            if gallons > 0 && miles > 0 {
+                tempAvg += miles / gallons
+                validCount += 1
             }
         }
 
-        avgMpg = validFillUpsCount > 0 ? tempAvg / Double(validFillUpsCount) : 0.0
+        avgMpg = validCount > 0 ? tempAvg / Double(validCount) : 0.0
+    }
+
+    // MARK: - Export CSV
+
+    func exportCSV() -> URL? {
+        var lines = ["id,total_price,time,per_gallon_price,gallons,location,fuel_grade,mileage"]
+        let formatter = ISO8601DateFormatter()
+        for fu in fillUps {
+            lines.append("\(fu.id),\(fu.fillUpTotalPrice),\(formatter.string(from: fu.fillUpTime)),\(fu.fillUpPerGallonPrice),\(fu.fillUpGallonAmount),\"\(fu.fillUpLocation)\",\(fu.fillUpFuelGrade),\(fu.fillUpMileage)")
+        }
+        let csv = lines.joined(separator: "\n")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mileage_log.csv")
+        try? csv.write(to: url, atomically: true, encoding: .utf8)
+        return url
     }
 }
